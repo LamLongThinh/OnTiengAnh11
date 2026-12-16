@@ -15,8 +15,21 @@ st.set_page_config(
     layout="wide",
 )
 
-# Thư mục chứa file nghe mp3 (ví dụ: audio/test1_part1.mp3)
+# Thư mục chứa file nghe mp3 (mặc định tìm cả ở thư mục gốc và thư mục audio/)
 AUDIO_DIR = "audio"
+
+AUDIO_ALIASES = {
+    "test1_part1.mp3": "E11-PT1-PART 1.mp3",
+    "test1_part2.mp3": "E11-PT1-PART 2.mp3",
+    "test2_part1.mp3": "E11-PT2-PART 1.mp3",
+    "test2_part2.mp3": "E11-PT2-PART 2.mp3",
+    "test3_part1.mp3": "E11-PT3-PART 1.mp3",
+    "test3_part2.mp3": "E11-PT3-PART 2.mp3",
+    "test4_part1.mp3": "E11-PT4-PART 1.mp3",
+    "test4_part2.mp3": "E11-PT4-PART 2.mp3",
+    "test5_part1.mp3": "E11-PT5-PART 1.mp3",
+    "test5_part2.mp3": "E11-PT5-PART 2.mp3",
+}
 
 # =====================================================================
 # 1. NGÂN HÀNG ĐỀ: TRẮC NGHIỆM 11 (tracnghiem11.docx)
@@ -520,11 +533,18 @@ def normalize_answer(value):
 
 
 def resolve_audio_path(filename):
-    """Tìm file âm thanh trong thư mục AUDIO_DIR hoặc thư mục gốc."""
-    candidates = [os.path.join(AUDIO_DIR, filename), filename]
-    for p in candidates:
-        if os.path.exists(p):
-            return p
+    """Tìm file âm thanh theo tên chuẩn hoặc tên gốc E11-PTx-PART y.mp3 ở thư mục gốc hoặc audio/."""
+    alias = AUDIO_ALIASES.get(filename)
+    names = [filename] + ([alias] if alias else [])
+    candidates = []
+    for name in names:
+        candidates.extend([
+            name,
+            os.path.join(AUDIO_DIR, name),
+        ])
+    for path in candidates:
+        if os.path.exists(path):
+            return path
     return None
 
 
@@ -538,7 +558,6 @@ def save_to_supabase(record):
     url = st.secrets["SUPABASE_URL"]
     key = st.secrets["SUPABASE_KEY"]
     client = create_client(url, key)
-    # Có thể dùng chung bảng english7_results hoặc tạo bảng english11_results tùy cấu hình của bạn
     table_name = st.secrets.get("SUPABASE_TABLE", "english11_results")
     client.table(table_name).insert(record).execute()
     return True, "Supabase"
@@ -600,7 +619,6 @@ else:
     active_mcq = [q for q in MCQ_11 if selected_part == "Tất cả (Full 5 đề)" or q["part"] == selected_part]
     active_written = [q for q in WRITTEN_11 if selected_part == "Tất cả (Full 5 đề)" or q["part"] == selected_part]
 
-# Thông báo tóm tắt phạm vi đang chọn
 if is_listening:
     st.info(
         f"Bạn đang chọn: **{exam_type}** | Đề: **{selected_part}** — "
@@ -636,7 +654,6 @@ with st.form(form_key, clear_on_submit=False):
             current_section = item["section"]
             st.markdown(f"**{current_section}**")
 
-        # Nếu là bài nghe, hiển thị trình phát Audio ngay đầu mỗi Part (1 hoặc 2)
         if is_listening and "audio" in item:
             audio_tag = f"{item['part']}_{item['audio']}"
             if audio_tag not in played_audios:
@@ -645,9 +662,13 @@ with st.form(form_key, clear_on_submit=False):
                 if audio_path:
                     st.audio(audio_path)
                 else:
-                    st.warning(f"🔊 File âm thanh `{item['audio']}` chưa được tải lên thư mục `{AUDIO_DIR}/`.")
+                    expected_alias = AUDIO_ALIASES.get(item["audio"])
+                    hint = f" hoặc `{expected_alias}`" if expected_alias else ""
+                    st.warning(
+                        f"🔊 Chưa tìm thấy file âm thanh `{item['audio']}`{hint} "
+                        f"ở thư mục gốc hoặc `{AUDIO_DIR}/`."
+                    )
 
-        # Nếu có đoạn văn đọc hiểu (Reading)
         if "passage" in item:
             st.info(item["passage"])
 
@@ -825,7 +846,6 @@ if "last_result" in st.session_state:
 
 with st.expander("Hướng dẫn dành cho giáo viên: Cấu hình Audio & Supabase"):
     st.markdown("""
-1. **File âm thanh Listening:** Tạo thư mục `audio` cùng cấp với `app.py` và tải lên 10 file `.mp3` theo đúng tên:
-   `test1_part1.mp3`, `test1_part2.mp3`, `test2_part1.mp3`, `test2_part2.mp3`, `test3_part1.mp3`, `test3_part2.mp3`, `test4_part1.mp3`, `test4_part2.mp3`, `test5_part1.mp3`, `test5_part2.mp3`.
+1. **File âm thanh Listening:** Ứng dụng tự động nhận diện các file `.mp3` đặt ở thư mục gốc hoặc thư mục `audio/` theo tên gốc (`E11-PT1-PART 1.mp3`, ...) hoặc tên chuẩn (`test1_part1.mp3`, ...).
 2. **Lưu điểm lên Supabase:** Nhập `SUPABASE_URL`, `SUPABASE_KEY` (và tùy chọn `SUPABASE_TABLE = "english11_results"`) vào **Streamlit Community Cloud → App settings → Secrets**.
 """)
